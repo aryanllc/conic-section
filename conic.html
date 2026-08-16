@@ -1,0 +1,2581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conic Sections 3D — Liquid Glass Interactive Explorer</title>
+  <meta name="description" content="Explore conic sections in 3D with interactive liquid glass aesthetics, customizable materials, real-time double cone intersections, Dandelin spheres, 2D cross-section inspector, and step-by-step mathematical tour." />
+
+  <!-- Fonts & Math KaTeX -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+
+  <!-- Three.js & Controls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #040814;
+      --glass-bg: rgba(10, 20, 40, 0.6);
+      --glass-bg-hover: rgba(16, 32, 64, 0.75);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-border-highlight: rgba(120, 200, 255, 0.4);
+      --text-main: #f0f6fc;
+      --text-muted: #8b9bb4;
+      --text-accent: #38bdf8;
+      --neon-cyan: #00f2fe;
+      --neon-blue: #4facfe;
+      --neon-green: #10b981;
+      --neon-red: #ef4444;
+      --neon-amber: #f59e0b;
+      --neon-purple: #a855f7;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-full: 9999px;
+      --shadow-glass: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      --glow-blue: 0 0 25px rgba(56, 189, 248, 0.4);
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Ambient Background Liquid Glows */
+    .ambient-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+      transition: opacity 0.5s ease;
+    }
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(100px);
+      opacity: 0.35;
+      animation: floatOrb 20s infinite alternate ease-in-out;
+    }
+    .orb-1 { width: 500px; height: 500px; background: radial-gradient(circle, #0284c7, #0369a1); top: -100px; left: -100px; }
+    .orb-2 { width: 600px; height: 600px; background: radial-gradient(circle, #059669, #047857); bottom: -150px; right: -100px; animation-duration: 25s; }
+    .orb-3 { width: 450px; height: 450px; background: radial-gradient(circle, #dc2626, #b91c1c); top: 40%; left: 45%; animation-duration: 18s; }
+
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(60px, -40px) scale(1.1); }
+      100% { transform: translate(-50px, 60px) scale(0.95); }
+    }
+
+    /* WebGL Canvas */
+    #webgl-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      outline: none;
+    }
+
+    /* Liquid Glass UI Layer */
+    .ui-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px;
+    }
+    .ui-layer * {
+      pointer-events: auto;
+    }
+
+    /* Common Glass Card Styling */
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-glass);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-card:hover {
+      border-color: var(--glass-border-highlight);
+    }
+
+    /* Header Bar */
+    .header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 22px;
+      gap: 16px;
+    }
+    .logo-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.4), rgba(79, 172, 254, 0.2));
+      border: 1px solid rgba(0, 242, 254, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(0, 242, 254, 0.3);
+    }
+    .logo-icon svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: #fff;
+      stroke-width: 2;
+    }
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff, #93c5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.2;
+    }
+    .brand-subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    /* Conic Presets Strip */
+    .presets-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(8, 16, 32, 0.6);
+      padding: 5px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .preset-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 16px;
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.25s ease;
+      position: relative;
+    }
+    .preset-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .preset-btn.active {
+      color: #ffffff;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(16, 185, 129, 0.35));
+      border: 1px solid rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+    .preset-btn .badge {
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.15);
+      font-family: var(--font-mono);
+    }
+
+    /* Top Right Actions */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .glass-btn-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+    .glass-btn-icon:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.3);
+      transform: translateY(-1px);
+    }
+    .glass-btn-icon.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      box-shadow: var(--glow-blue);
+    }
+
+    /* Main Workspace Layout */
+    .workspace-middle {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      flex: 1;
+      margin: 14px 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* Left Inspector Panel */
+    .panel-left {
+      width: 340px;
+      max-height: calc(100vh - 160px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      padding: 18px;
+      pointer-events: auto;
+    }
+    .panel-left::-webkit-scrollbar, .panel-right::-webkit-scrollbar, .settings-modal::-webkit-scrollbar {
+      width: 5px;
+    }
+    .panel-left::-webkit-scrollbar-thumb, .panel-right::-webkit-scrollbar-thumb, .settings-modal::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+    }
+
+    .panel-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 10px;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #93c5fd;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-status-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
+      transition: all 0.3s ease;
+    }
+
+    /* Slider Controls */
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .slider-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+    }
+    .slider-title {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.1);
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    /* Custom Glass Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+      transition: background 0.2s;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00f2fe, #4facfe);
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 242, 254, 0.6);
+      border: 2px solid #ffffff;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      box-shadow: 0 0 18px rgba(0, 242, 254, 0.9);
+    }
+
+    /* Math Formula Display Box */
+    .formula-box {
+      background: rgba(4, 12, 26, 0.7);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .formula-title {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .formula-math {
+      font-size: 1.05rem;
+      color: #ffffff;
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 0;
+    }
+    .formula-desc {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    /* Metric Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .metric-name {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    /* Right HUD Panel (2D Cross Section & Real-world physics) */
+    .panel-right {
+      width: 340px;
+      max-height: calc(100vh - 160px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      padding: 18px;
+      pointer-events: auto;
+    }
+
+    /* 2D Canvas Container */
+    .cross-section-container {
+      width: 100%;
+      height: 220px;
+      background: rgba(2, 6, 16, 0.85);
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      position: relative;
+      overflow: hidden;
+    }
+    #crossSectionCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .cross-section-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.6);
+      padding: 3px 8px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #93c5fd;
+      font-family: var(--font-mono);
+    }
+
+    /* Real World App Card */
+    .app-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      gap: 12px;
+    }
+    .app-icon {
+      font-size: 1.5rem;
+      line-height: 1;
+    }
+    .app-content {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .app-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .app-text {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* Bottom Control Bar & Modes */
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      gap: 14px;
+    }
+    .camera-modes {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .mode-pill-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--glass-border);
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mode-pill-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .mode-pill-btn.active {
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.3);
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+    }
+
+    /* SETTINGS MODAL / DRAWER */
+    .settings-modal {
+      display: none;
+      position: absolute;
+      top: 75px;
+      right: 20px;
+      width: min(420px, 94vw);
+      max-height: calc(100vh - 120px);
+      padding: 22px;
+      background: rgba(6, 14, 32, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 35px rgba(56, 189, 248, 0.25);
+      z-index: 50;
+      pointer-events: auto;
+      backdrop-filter: blur(28px);
+      overflow-y: auto;
+    }
+    .settings-modal.active {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 10px;
+    }
+    .settings-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .settings-section-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #93c5fd;
+      margin-top: 4px;
+    }
+
+    /* Color Swatches Grid */
+    .swatches-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin: 6px 0;
+    }
+    .color-swatch {
+      width: 100%;
+      height: 32px;
+      border-radius: 8px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .color-swatch:hover {
+      transform: scale(1.15);
+      border-color: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+    }
+    .color-swatch.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 12px currentColor;
+    }
+
+    /* Color Input Row */
+    .color-picker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .color-picker-label {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      cursor: pointer;
+      background: none;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      border-radius: 50%;
+    }
+
+    /* Theme Presets Row */
+    .theme-presets-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .theme-preset-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 8px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s;
+    }
+    .theme-preset-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    /* Tour / Guided Mode Banner */
+    .tour-banner {
+      display: none;
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(680px, 90vw);
+      padding: 16px 22px;
+      background: rgba(4, 10, 24, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 25px rgba(56, 189, 248, 0.3);
+      z-index: 20;
+      pointer-events: auto;
+      backdrop-filter: blur(20px);
+    }
+    .tour-banner.active {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tour-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tour-step-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15);
+      padding: 2px 10px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .tour-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .tour-text {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .tour-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+    }
+    .tour-nav-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tour-nav-btn:hover {
+      background: rgba(56, 189, 248, 0.3);
+      border-color: #38bdf8;
+    }
+
+    /* Challenge Mode Modal / Card */
+    .challenge-modal {
+      display: none;
+      position: absolute;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(520px, 92vw);
+      padding: 20px;
+      background: rgba(6, 14, 30, 0.9);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(245, 158, 11, 0.25);
+      z-index: 30;
+      pointer-events: auto;
+      backdrop-filter: blur(24px);
+    }
+    .challenge-modal.active {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .challenge-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .challenge-badge {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-full);
+    }
+    .challenge-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .challenge-goal {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 12px;
+      border-radius: var(--radius-md);
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      border-left: 3px solid #f59e0b;
+    }
+    .challenge-progress-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .challenge-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f59e0b, #10b981);
+      transition: width 0.3s ease;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+      .workspace-middle {
+        flex-direction: column;
+        overflow-y: auto;
+        pointer-events: auto;
+      }
+      .panel-left, .panel-right {
+        width: 100%;
+        max-height: none;
+      }
+      .header-bar {
+        flex-wrap: wrap;
+      }
+      .presets-bar {
+        order: 3;
+        width: 100%;
+        justify-content: center;
+        overflow-x: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Dynamic Liquid Glows -->
+  <div class="ambient-bg" id="ambientBg">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- Three.js WebGL Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- UI Overlay Layer -->
+  <div class="ui-layer">
+
+    <!-- Top Header -->
+    <header class="header-bar glass-card">
+      <div class="logo-group">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2L2 12l10 10 10-10L12 2zM12 6l6 6-6 6-6-6 6-6z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">CONIC SECTIONS 3D</h1>
+          <p class="brand-subtitle">Liquid Glass Interactive Geometric Engine</p>
+        </div>
+      </div>
+
+      <!-- Presets Strip -->
+      <nav class="presets-bar">
+        <button class="preset-btn active" data-preset="circle" id="btn-circle">
+          <span>Circle</span>
+          <span class="badge">e = 0</span>
+        </button>
+        <button class="preset-btn" data-preset="ellipse" id="btn-ellipse">
+          <span>Ellipse</span>
+          <span class="badge">0 &lt; e &lt; 1</span>
+        </button>
+        <button class="preset-btn" data-preset="parabola" id="btn-parabola">
+          <span>Parabola</span>
+          <span class="badge">e = 1</span>
+        </button>
+        <button class="preset-btn" data-preset="hyperbola" id="btn-hyperbola">
+          <span>Hyperbola</span>
+          <span class="badge">e &gt; 1</span>
+        </button>
+        <button class="preset-btn" data-preset="degenerate" id="btn-degenerate">
+          <span>Degenerate</span>
+          <span class="badge">Apex</span>
+        </button>
+      </nav>
+
+      <!-- Right Action Icons -->
+      <div class="header-actions">
+        <button class="glass-btn-icon" id="btn-dandelin" title="Toggle Dandelin Spheres Proof">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="4"></circle>
+          </svg>
+        </button>
+        <button class="glass-btn-icon" id="btn-sound" title="Toggle Synthesizer Sound">
+          <svg id="sound-icon-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+        </button>
+        <button class="glass-btn-icon" id="btn-tour" title="Start Guided Tour">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+        </button>
+        <button class="glass-btn-icon" id="btn-challenge" title="Challenge Mode">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+        </button>
+        <!-- Settings Gear Button -->
+        <button class="glass-btn-icon" id="btn-settings" title="Settings & Customization">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Center Interactive Workspace -->
+    <div class="workspace-middle">
+
+      <!-- Left Inspector Panel -->
+      <aside class="panel-left glass-card">
+        <div class="panel-title-row">
+          <div class="panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="3" y1="9" x2="21" y2="9"></line>
+              <line x1="9" y1="21" x2="9" y2="9"></line>
+            </svg>
+            <span>Cutting Plane</span>
+          </div>
+          <span class="section-status-pill" id="statusPill">ELLIPSE</span>
+        </div>
+
+        <!-- Sliders -->
+        <div class="control-group">
+          <!-- Tilt Angle Slider -->
+          <div class="slider-item">
+            <div class="slider-label-row">
+              <span class="slider-title">Tilt Angle (θ)</span>
+              <span class="slider-val" id="val-theta">25.0°</span>
+            </div>
+            <input type="range" id="slider-theta" min="0" max="89" step="0.5" value="25" />
+          </div>
+
+          <!-- Elevation / Height Slider -->
+          <div class="slider-item">
+            <div class="slider-label-row">
+              <span class="slider-title">Plane Height (z₀)</span>
+              <span class="slider-val" id="val-height">1.50</span>
+            </div>
+            <input type="range" id="slider-height" min="-3.2" max="3.2" step="0.05" value="1.5" />
+          </div>
+
+          <!-- Azimuth / Yaw Slider -->
+          <div class="slider-item">
+            <div class="slider-label-row">
+              <span class="slider-title">Rotation (Yaw φ)</span>
+              <span class="slider-val" id="val-phi">0.0°</span>
+            </div>
+            <input type="range" id="slider-phi" min="0" max="360" step="1" value="0" />
+          </div>
+
+          <!-- Cone Semi-Vertical Angle -->
+          <div class="slider-item">
+            <div class="slider-label-row">
+              <span class="slider-title">Cone Slant Angle (α)</span>
+              <span class="slider-val" id="val-alpha">45.0°</span>
+            </div>
+            <input type="range" id="slider-alpha" min="30" max="60" step="1" value="45" />
+          </div>
+        </div>
+
+        <!-- Math Formula Box -->
+        <div class="formula-box">
+          <span class="formula-title">Cartesian Equation</span>
+          <div class="formula-math" id="mathFormula"></div>
+          <p class="formula-desc" id="mathExplanation">
+            The cutting plane slices through one nappe at an angle less than the cone generator angle (\(\theta < \alpha\)).
+          </p>
+        </div>
+
+        <!-- Live Conic Metrics Grid -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-name">Eccentricity (e)</span>
+            <span class="metric-value" id="metric-e">0.47</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-name">Discriminant (Δ)</span>
+            <span class="metric-value" id="metric-delta">&lt; 0</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-name">Semi-Major (a)</span>
+            <span class="metric-value" id="metric-a">1.73</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-name">Semi-Minor (b)</span>
+            <span class="metric-value" id="metric-b">1.50</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right HUD Panel (2D Cross Section & Physics Application) -->
+      <aside class="panel-right glass-card">
+        <div class="panel-title-row">
+          <div class="panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span>2D Cross-Section</span>
+          </div>
+          <span style="font-size:0.75rem; color:var(--text-muted); font-family:var(--font-mono);">Orthogonal</span>
+        </div>
+
+        <!-- 2D Canvas Container -->
+        <div class="cross-section-container">
+          <canvas id="crossSectionCanvas" width="300" height="220"></canvas>
+          <div class="cross-section-badge" id="canvasBadge">Foci & Directrix Active</div>
+        </div>
+
+        <!-- Real-World Physical Application Card -->
+        <div class="app-card">
+          <div class="app-icon" id="appIcon">🪐</div>
+          <div class="app-content">
+            <div class="app-title" id="appTitle">Kepler's Planetary Orbits</div>
+            <div class="app-text" id="appText">
+              Planets and celestial bodies orbit the Sun in elliptical paths with the Sun located at one focus (Kepler's First Law).
+            </div>
+          </div>
+        </div>
+
+        <!-- Focus-Directrix Property Box -->
+        <div class="formula-box">
+          <span class="formula-title">Focus-Directrix Property</span>
+          <div style="font-size: 0.85rem; color:#e2e8f0; font-family:var(--font-mono); margin:4px 0;">
+            <span style="color:#38bdf8;">d(P, Focus)</span> / <span style="color:#10b981;">d(P, Directrix)</span> = <strong id="ratio-e" style="color:#f59e0b;">0.47</strong>
+          </div>
+          <p class="formula-desc">
+            For all conic sections, the ratio of the distance from any point on the curve to the focus and directrix equals the eccentricity \(e\).
+          </p>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- Bottom Bar Controls -->
+    <footer class="bottom-bar glass-card">
+      <div class="camera-modes">
+        <span style="font-size:0.75rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Views:</span>
+        <button class="mode-pill-btn active" id="view-perspective">3D Orbit</button>
+        <button class="mode-pill-btn" id="view-top">Top (Z)</button>
+        <button class="mode-pill-btn" id="view-side">Side (X)</button>
+        <button class="mode-pill-btn" id="view-plane">Plane Ortho</button>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="mode-pill-btn" id="btn-auto-rotate">
+          <span>Auto-Rotate</span>
+        </button>
+        <button class="mode-pill-btn" id="btn-reset-cam">
+          <span>Reset Camera</span>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- CUSTOMIZATION & SETTINGS MODAL -->
+  <div class="settings-modal" id="settingsModal">
+    <div class="settings-header">
+      <div class="settings-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Visual Settings & Themes</span>
+      </div>
+      <button id="btn-close-settings" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.2rem;">✕</button>
+    </div>
+
+    <!-- Quick Theme Presets -->
+    <div style="display:flex; flex-direction:column; gap:6px;">
+      <span class="settings-section-title">One-Click Themes</span>
+      <div class="theme-presets-grid">
+        <button class="theme-preset-btn" data-theme="ice">🧊 Ice Sapphire (Default)</button>
+        <button class="theme-preset-btn" data-theme="cyber">⚡ Cyber Neon</button>
+        <button class="theme-preset-btn" data-theme="emerald">🌿 Emerald Matrix</button>
+        <button class="theme-preset-btn" data-theme="amethyst">🔮 Royal Amethyst</button>
+        <button class="theme-preset-btn" data-theme="solar">☀️ Solar Amber</button>
+        <button class="theme-preset-btn" data-theme="crystal">💎 Crystal Diamond</button>
+      </div>
+    </div>
+
+    <!-- 1. Base Conic Figure Customization -->
+    <div style="display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+      <span class="settings-section-title">Base Conic Figure (Double Cone)</span>
+      
+      <!-- Cone Color Palette Swatches -->
+      <div class="swatches-grid" id="coneSwatches">
+        <div class="color-swatch" style="background:#60a5fa;" data-color="#60a5fa" title="Ice Blue"></div>
+        <div class="color-swatch" style="background:#00f2fe;" data-color="#00f2fe" title="Electric Cyan"></div>
+        <div class="color-swatch" style="background:#10b981;" data-color="#10b981" title="Emerald"></div>
+        <div class="color-swatch" style="background:#a855f7;" data-color="#a855f7" title="Amethyst"></div>
+        <div class="color-swatch" style="background:#f59e0b;" data-color="#f59e0b" title="Amber"></div>
+        <div class="color-swatch" style="background:#ef4444;" data-color="#ef4444" title="Crimson"></div>
+      </div>
+
+      <div class="color-picker-row">
+        <span class="color-picker-label">Custom Cone Color</span>
+        <input type="color" id="cfg-cone-color" value="#60a5fa" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-label-row">
+          <span class="slider-title">Cone Transparency / Opacity</span>
+          <span class="slider-val" id="cfg-cone-opacity-val">0.38</span>
+        </div>
+        <input type="range" id="cfg-cone-opacity" min="0.05" max="0.95" step="0.02" value="0.38" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-label-row">
+          <span class="slider-title">Glass Refraction (Transmission)</span>
+          <span class="slider-val" id="cfg-cone-trans-val">0.85</span>
+        </div>
+        <input type="range" id="cfg-cone-trans" min="0.1" max="1.0" step="0.05" value="0.85" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-label-row">
+          <span class="slider-title">Surface Roughness</span>
+          <span class="slider-val" id="cfg-cone-rough-val">0.12</span>
+        </div>
+        <input type="range" id="cfg-cone-rough" min="0.0" max="0.8" step="0.02" value="0.12" />
+      </div>
+    </div>
+
+    <!-- 2. Cutting Plane Customization -->
+    <div style="display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+      <span class="settings-section-title">Cutting Plane Material</span>
+      
+      <div class="color-picker-row">
+        <span class="color-picker-label">Plane Left Color (Green by default)</span>
+        <input type="color" id="cfg-plane-col1" value="#10b981" />
+      </div>
+
+      <div class="color-picker-row">
+        <span class="color-picker-label">Plane Right Color (Red by default)</span>
+        <input type="color" id="cfg-plane-col2" value="#ef4444" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-label-row">
+          <span class="slider-title">Plane Opacity</span>
+          <span class="slider-val" id="cfg-plane-opacity-val">0.48</span>
+        </div>
+        <input type="range" id="cfg-plane-opacity" min="0.1" max="0.9" step="0.02" value="0.48" />
+      </div>
+    </div>
+
+    <!-- 3. Intersection Curve & Details -->
+    <div style="display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+      <span class="settings-section-title">Intersection Glow & Foci</span>
+      
+      <div class="color-picker-row">
+        <span class="color-picker-label">Intersection Curve Glow</span>
+        <input type="color" id="cfg-curve-color" value="#00f2fe" />
+      </div>
+    </div>
+
+    <!-- Reset Settings Button -->
+    <button id="btn-reset-settings" style="margin-top:8px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:10px; border-radius:var(--radius-md); font-weight:700; cursor:pointer; transition:all 0.2s;">
+      Reset All Settings to Defaults
+    </button>
+  </div>
+
+  <!-- Tour Banner (Guided Walkthrough) -->
+  <div class="tour-banner" id="tourBanner">
+    <div class="tour-header">
+      <span class="tour-step-badge" id="tourStepBadge">Step 1 of 5</span>
+      <button id="btn-close-tour" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.1rem;">✕</button>
+    </div>
+    <h3 class="tour-title" id="tourTitle">Introduction to Conic Sections</h3>
+    <p class="tour-text" id="tourText">
+      A conic section is the curve obtained by the intersection of a plane with a double cone (two identical cones placed apex to apex).
+    </p>
+    <div class="tour-controls">
+      <button class="tour-nav-btn" id="btn-prev-tour">Previous</button>
+      <div style="display:flex; gap:6px;" id="tourDots"></div>
+      <button class="tour-nav-btn" id="btn-next-tour" style="background:rgba(56,189,248,0.4); border-color:#38bdf8;">Next</button>
+    </div>
+  </div>
+
+  <!-- Challenge Modal (Interactive Quiz) -->
+  <div class="challenge-modal" id="challengeModal">
+    <div class="challenge-header">
+      <div class="challenge-badge" id="challengeScoreBadge">Score: 0 / 4</div>
+      <button id="btn-close-challenge" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.1rem;">✕</button>
+    </div>
+    <h3 class="challenge-title" id="challengeQuestionTitle">Mission 1: The Parabolic Reflector</h3>
+    <div class="challenge-goal" id="challengeGoalText">
+      Adjust the tilt angle (\(\theta\)) to exactly match the cone generator slant angle (\(\alpha = 45^\circ\)) to form a <strong>Parabola</strong> (\(e = 1.0\)).
+    </div>
+    <div class="challenge-progress-bar">
+      <div class="challenge-progress-fill" id="challengeProgressFill"></div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+      <span style="font-size:0.75rem; color:#94a3b8;" id="challengeHint">Hint: Set Tilt Angle \(\theta \approx 45^\circ\).</span>
+      <button class="tour-nav-btn" id="btn-check-challenge" style="background:linear-gradient(135deg, #f59e0b, #10b981); color:#000; font-weight:700;">Check Solution</button>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    /* =========================================================================
+       1. WEB AUDIO SYNTHESIZER (LIQUID GLASS HARMONICS)
+       ========================================================================= */
+    class AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playChime(freq = 520, type = 'sine', duration = 0.8) {
+        if (!this.enabled) return;
+        this.init();
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.5, now + 0.1);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.9, now + duration);
+
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      }
+      playTransition() {
+        if (!this.enabled) return;
+        this.playChime(440, 'sine', 0.5);
+        setTimeout(() => this.playChime(660, 'triangle', 0.6), 80);
+        setTimeout(() => this.playChime(880, 'sine', 0.8), 160);
+      }
+      playSuccess() {
+        if (!this.enabled) return;
+        this.playChime(523.25, 'triangle', 0.3); // C5
+        setTimeout(() => this.playChime(659.25, 'triangle', 0.3), 100); // E5
+        setTimeout(() => this.playChime(783.99, 'triangle', 0.5), 200); // G5
+        setTimeout(() => this.playChime(1046.50, 'sine', 0.8), 300); // C6
+      }
+    }
+    const audio = new AudioEngine();
+
+    /* =========================================================================
+       2. THREE.JS 3D SCENE SETUP & SHADERS
+       ========================================================================= */
+    const canvas = document.getElementById('webgl-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x040814, 0.035);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(7.5, 5.5, 9.5);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxDistance = 25;
+    controls.minDistance = 2;
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
+    keyLight.position.set(10, 15, 10);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xef4444, 0.8);
+    fillLight.position.set(-10, -5, -8);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x10b981, 0.9);
+    rimLight.position.set(-8, 12, -6);
+    scene.add(rimLight);
+
+    /* =========================================================================
+       3. CONIC PARAMETERS, CONFIG & STATE
+       ========================================================================= */
+    const state = {
+      theta: 25.0 * Math.PI / 180,
+      height: 1.5,
+      phi: 0.0,
+      alpha: 45.0 * Math.PI / 180,
+      coneHeight: 3.6,
+      showDandelin: false,
+      conicType: 'ellipse',
+      eccentricity: 0.47,
+      autoRotate: false,
+      isTourActive: false,
+      tourStep: 0,
+      challengeIndex: 0,
+      challengeScore: 0,
+
+      // Custom Visual Configuration
+      config: {
+        coneColor: '#60a5fa',
+        coneOpacity: 0.38,
+        coneTransmission: 0.85,
+        coneRoughness: 0.12,
+        planeColor1: '#10b981',
+        planeColor2: '#ef4444',
+        planeOpacity: 0.48,
+        curveColor: '#00f2fe'
+      }
+    };
+
+    // Load persisted settings if any
+    try {
+      const saved = localStorage.getItem('conic_visual_config');
+      if (saved) {
+        Object.assign(state.config, JSON.parse(saved));
+      }
+    } catch (e) {}
+
+    /* =========================================================================
+       4. DOUBLE CONE (BASE CONIC FIGURE) - CUSTOMIZABLE LIQUID GLASS
+       ========================================================================= */
+    const coneGroup = new THREE.Group();
+    scene.add(coneGroup);
+
+    const glassConeMaterial = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(state.config.coneColor),
+      transparent: true,
+      opacity: state.config.coneOpacity,
+      roughness: state.config.coneRoughness,
+      metalness: 0.1,
+      transmission: state.config.coneTransmission,
+      ior: 1.45,
+      thickness: 1.0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    let upperConeMesh, lowerConeMesh;
+
+    function buildDoubleCone() {
+      while (coneGroup.children.length > 0) {
+        coneGroup.remove(coneGroup.children[0]);
+      }
+
+      const H = state.coneHeight;
+      const R = H * Math.tan(state.alpha);
+
+      // Upper Cone
+      const upperGeo = new THREE.ConeGeometry(R, H, 64, 1, true);
+      upperGeo.translate(0, H / 2, 0);
+      upperConeMesh = new THREE.Mesh(upperGeo, glassConeMaterial);
+      coneGroup.add(upperConeMesh);
+
+      // Lower Cone
+      const lowerGeo = new THREE.ConeGeometry(R, H, 64, 1, true);
+      lowerGeo.rotateX(Math.PI);
+      lowerGeo.translate(0, -H / 2, 0);
+      lowerConeMesh = new THREE.Mesh(lowerGeo, glassConeMaterial);
+      coneGroup.add(lowerConeMesh);
+
+      // Base Neon Rings
+      const rimMat = new THREE.LineBasicMaterial({ color: new THREE.Color(state.config.coneColor), transparent: true, opacity: 0.75, linewidth: 2 });
+      const rimCurve = new THREE.EllipseCurve(0, 0, R, R, 0, 2 * Math.PI, false, 0);
+      const rimPts = rimCurve.getPoints(64);
+      
+      const rimUpperGeo = new THREE.BufferGeometry().setFromPoints(rimPts.map(p => new THREE.Vector3(p.x, H, p.y)));
+      coneGroup.add(new THREE.LineLoop(rimUpperGeo, rimMat));
+
+      const rimLowerGeo = new THREE.BufferGeometry().setFromPoints(rimPts.map(p => new THREE.Vector3(p.x, -H, p.y)));
+      coneGroup.add(new THREE.LineLoop(rimLowerGeo, rimMat));
+
+      // Generator Slant Lines
+      const genMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 });
+      const numGens = 16;
+      for (let i = 0; i < numGens; i++) {
+        const ang = (i / numGens) * Math.PI * 2;
+        const x = R * Math.cos(ang);
+        const z = R * Math.sin(ang);
+        const genGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x, H, z),
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(-x, -H, -z)
+        ]);
+        coneGroup.add(new THREE.Line(genGeo, genMat));
+      }
+
+      // Glowing Apex Point
+      const apexGeo = new THREE.SphereGeometry(0.08, 16, 16);
+      const apexMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(state.config.curveColor) });
+      coneGroup.add(new THREE.Mesh(apexGeo, apexMat));
+
+      // Cone Axis
+      const axisMat = new THREE.LineDashedMaterial({ color: 0x64748b, dashSize: 0.2, gapSize: 0.1, transparent: true, opacity: 0.6 });
+      const axisGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, -H * 1.15, 0),
+        new THREE.Vector3(0, H * 1.15, 0)
+      ]);
+      const axisLine = new THREE.Line(axisGeo, axisMat);
+      axisLine.computeLineDistances();
+      coneGroup.add(axisLine);
+    }
+    buildDoubleCone();
+
+    /* =========================================================================
+       5. DYNAMIC CUTTING PLANE (GREEN & RED LIQUID GLASS SHADER)
+       ========================================================================= */
+    const planeGroup = new THREE.Group();
+    scene.add(planeGroup);
+
+    const cuttingPlaneShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor1: { value: new THREE.Color(state.config.planeColor1) },
+        uColor2: { value: new THREE.Color(state.config.planeColor2) },
+        uBorderGlow: { value: new THREE.Color(state.config.curveColor) },
+        uOpacity: { value: state.config.planeOpacity }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vWorldPosition;
+        void main() {
+          vUv = uv;
+          vNormal = normalize(normalMatrix * normal);
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPos.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor1;
+        uniform vec3 uColor2;
+        uniform vec3 uBorderGlow;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vWorldPosition;
+
+        void main() {
+          float wave = sin(vUv.x * 6.0 + uTime * 2.0) * cos(vUv.y * 6.0 + uTime * 1.5) * 0.15;
+          float mixFactor = clamp(vUv.x + wave, 0.0, 1.0);
+          
+          vec3 baseColor = mix(uColor1, uColor2, mixFactor);
+          
+          vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+          float fresnel = pow(1.0 - max(dot(vNormal, viewDir), 0.0), 2.5);
+          
+          float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+          float edgeGlow = smoothstep(0.06, 0.0, edgeDist);
+          
+          vec3 finalColor = baseColor + (uBorderGlow * edgeGlow * 1.8) + (vec3(1.0) * fresnel * 0.4);
+          float alpha = uOpacity + (edgeGlow * 0.45) + (fresnel * 0.2);
+          
+          gl_FragColor = vec4(finalColor, alpha);
+        }
+      `,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    const planeWidth = 7.5;
+    const planeLength = 7.5;
+    const planeMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(planeWidth, planeLength, 32, 32),
+      cuttingPlaneShaderMat
+    );
+    planeMesh.rotation.x = -Math.PI / 2;
+    planeGroup.add(planeMesh);
+
+    const borderMat = new THREE.LineBasicMaterial({ color: new THREE.Color(state.config.curveColor), linewidth: 2.5 });
+    const borderPts = [
+      new THREE.Vector3(-planeWidth/2, 0, -planeLength/2),
+      new THREE.Vector3(planeWidth/2, 0, -planeLength/2),
+      new THREE.Vector3(planeWidth/2, 0, planeLength/2),
+      new THREE.Vector3(-planeWidth/2, 0, planeLength/2)
+    ];
+    const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+    const planeBorder = new THREE.LineLoop(borderGeo, borderMat);
+    planeGroup.add(planeBorder);
+
+    /* =========================================================================
+       6. REAL-TIME 3D INTERSECTION CURVE RENDERER
+       ========================================================================= */
+    const intersectionGroup = new THREE.Group();
+    scene.add(intersectionGroup);
+
+    const intersectionCurveMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color(state.config.curveColor),
+      linewidth: 4,
+      transparent: true,
+      opacity: 0.95
+    });
+
+    const focusMat1 = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+    const focusMat2 = new THREE.MeshBasicMaterial({ color: 0x00ffaa });
+    const centerMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
+    const focusSphereGeo = new THREE.SphereGeometry(0.09, 16, 16);
+
+    const focusMesh1 = new THREE.Mesh(focusSphereGeo, focusMat1);
+    const focusMesh2 = new THREE.Mesh(focusSphereGeo, focusMat2);
+    const centerMesh = new THREE.Mesh(focusSphereGeo, centerMat);
+    intersectionGroup.add(focusMesh1);
+    intersectionGroup.add(focusMesh2);
+    intersectionGroup.add(centerMesh);
+
+    /* =========================================================================
+       7. DANDELIN SPHERES
+       ========================================================================= */
+    const dandelinGroup = new THREE.Group();
+    scene.add(dandelinGroup);
+
+    const dandelinGlassMat1 = new THREE.MeshPhysicalMaterial({
+      color: 0xff77aa,
+      transparent: true,
+      opacity: 0.4,
+      roughness: 0.1,
+      transmission: 0.8,
+      side: THREE.DoubleSide
+    });
+    const dandelinGlassMat2 = new THREE.MeshPhysicalMaterial({
+      color: 0x77ffcc,
+      transparent: true,
+      opacity: 0.4,
+      roughness: 0.1,
+      transmission: 0.8,
+      side: THREE.DoubleSide
+    });
+
+    const dandelinSphere1 = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), dandelinGlassMat1);
+    const dandelinSphere2 = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), dandelinGlassMat2);
+    dandelinGroup.add(dandelinSphere1);
+    dandelinGroup.add(dandelinSphere2);
+    dandelinGroup.visible = false;
+
+    const contactRingMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    const contactRing1 = new THREE.LineLoop(new THREE.BufferGeometry(), contactRingMat);
+    const contactRing2 = new THREE.LineLoop(new THREE.BufferGeometry(), contactRingMat);
+    dandelinGroup.add(contactRing1);
+    dandelinGroup.add(contactRing2);
+
+    /* =========================================================================
+       8. MATHEMATICAL CONIC INTERSECTION CALCULATOR
+       ========================================================================= */
+    let intersectionLines = [];
+
+    function clearIntersectionLines() {
+      intersectionLines.forEach(l => intersectionGroup.remove(l));
+      intersectionLines = [];
+    }
+
+    function updateCuttingPlaneTransform() {
+      planeGroup.position.set(0, state.height, 0);
+      planeGroup.rotation.set(0, 0, 0);
+      planeGroup.rotation.y = state.phi;
+      planeGroup.rotation.z = state.theta;
+    }
+
+    function computeConicIntersection() {
+      clearIntersectionLines();
+
+      const theta = state.theta;
+      const alpha = state.alpha;
+      const H = state.coneHeight;
+      const h0 = state.height;
+      const tanA = Math.tan(alpha);
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+
+      const e = sinT / Math.cos(alpha);
+      state.eccentricity = Math.max(0, e);
+
+      const eps = 0.015;
+      const isAtApex = Math.abs(h0) < 0.08;
+
+      if (isAtApex) {
+        if (theta < alpha - eps) {
+          state.conicType = 'point';
+        } else if (Math.abs(theta - alpha) <= eps) {
+          state.conicType = 'line';
+        } else {
+          state.conicType = 'intersecting_lines';
+        }
+      } else {
+        if (theta < 0.02) {
+          state.conicType = 'circle';
+        } else if (theta < alpha - eps) {
+          state.conicType = 'ellipse';
+        } else if (Math.abs(theta - alpha) <= eps) {
+          state.conicType = 'parabola';
+        } else {
+          state.conicType = 'hyperbola';
+        }
+      }
+
+      const numSamples = 180;
+      const upperPoints = [];
+      const lowerPoints = [];
+
+      for (let i = 0; i <= numSamples; i++) {
+        const psi = (i / numSamples) * Math.PI * 2;
+        const cosPsi = Math.cos(psi);
+        const sinPsi = Math.sin(psi);
+
+        // Upper cone
+        const denomUpper = cosT - sinT * tanA * cosPsi;
+        if (Math.abs(denomUpper) > 0.001) {
+          const y = (h0 * cosT) / denomUpper;
+          if (y >= 0 && y <= H) {
+            const r = y * tanA;
+            const px = r * cosPsi;
+            const pz = r * sinPsi;
+            const rx = px * Math.cos(state.phi) - pz * Math.sin(state.phi);
+            const rz = px * Math.sin(state.phi) + pz * Math.cos(state.phi);
+            upperPoints.push(new THREE.Vector3(rx, y, rz));
+          }
+        }
+
+        // Lower cone
+        const denomLower = cosT + sinT * tanA * cosPsi;
+        if (Math.abs(denomLower) > 0.001) {
+          const y = (h0 * cosT) / denomLower;
+          if (y <= 0 && y >= -H) {
+            const r = -y * tanA;
+            const px = r * cosPsi;
+            const pz = r * sinPsi;
+            const rx = px * Math.cos(state.phi) - pz * Math.sin(state.phi);
+            const rz = px * Math.sin(state.phi) + pz * Math.cos(state.phi);
+            lowerPoints.push(new THREE.Vector3(rx, y, rz));
+          }
+        }
+      }
+
+      if (upperPoints.length > 2) {
+        const geoU = new THREE.BufferGeometry().setFromPoints(upperPoints);
+        const isClosed = (state.conicType === 'circle' || state.conicType === 'ellipse');
+        const lineU = isClosed ? new THREE.LineLoop(geoU, intersectionCurveMat) : new THREE.Line(geoU, intersectionCurveMat);
+        intersectionGroup.add(lineU);
+        intersectionLines.push(lineU);
+      }
+
+      if (lowerPoints.length > 2) {
+        const geoL = new THREE.BufferGeometry().setFromPoints(lowerPoints);
+        const isClosed = (state.conicType === 'circle' || state.conicType === 'ellipse');
+        const lineL = isClosed ? new THREE.LineLoop(geoL, intersectionCurveMat) : new THREE.Line(geoL, intersectionCurveMat);
+        intersectionGroup.add(lineL);
+        intersectionLines.push(lineL);
+      }
+
+      updateFociAndDandelin(h0, theta, alpha);
+    }
+
+    function updateFociAndDandelin(h0, theta, alpha) {
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const sinA = Math.sin(alpha);
+      const cosA = Math.cos(alpha);
+      const tanA = Math.tan(alpha);
+
+      const denom1 = cosT - sinA;
+      const denom2 = cosT + sinA;
+
+      let hasD1 = false, hasD2 = false;
+      let F1 = new THREE.Vector3(), F2 = new THREE.Vector3();
+
+      if (Math.abs(denom1) > 0.05 && h0 > 0) {
+        const y_s1 = (h0 * cosT) / denom1;
+        const r1 = Math.abs(y_s1 * sinA);
+        if (y_s1 > 0 && y_s1 < state.coneHeight * 1.5) {
+          dandelinSphere1.position.set(0, y_s1, 0);
+          dandelinSphere1.scale.set(r1, r1, r1);
+          dandelinSphere1.visible = state.showDandelin;
+          hasD1 = true;
+
+          const dist1 = (y_s1 - h0) * cosT;
+          F1.set(dist1 * (-sinT), y_s1 - dist1 * cosT, 0);
+          const fx = F1.x * Math.cos(state.phi);
+          const fz = F1.x * Math.sin(state.phi);
+          focusMesh1.position.set(fx, F1.y, fz);
+          focusMesh1.visible = true;
+
+          const y_c1 = y_s1 * cosA * cosA;
+          const r_c1 = y_c1 * tanA;
+          const ringPts1 = new THREE.EllipseCurve(0, 0, r_c1, r_c1, 0, Math.PI * 2).getPoints(48)
+            .map(p => new THREE.Vector3(p.x, y_c1, p.y));
+          contactRing1.geometry.setFromPoints(ringPts1);
+        }
+      } else {
+        dandelinSphere1.visible = false;
+        focusMesh1.visible = false;
+      }
+
+      if (Math.abs(denom2) > 0.05 && h0 > 0 && (state.conicType === 'ellipse' || state.conicType === 'circle')) {
+        const y_s2 = (h0 * cosT) / denom2;
+        const r2 = Math.abs(y_s2 * sinA);
+        if (y_s2 > 0 && y_s2 < state.coneHeight * 1.5) {
+          dandelinSphere2.position.set(0, y_s2, 0);
+          dandelinSphere2.scale.set(r2, r2, r2);
+          dandelinSphere2.visible = state.showDandelin;
+          hasD2 = true;
+
+          const dist2 = (y_s2 - h0) * cosT;
+          F2.set(dist2 * (-sinT), y_s2 - dist2 * cosT, 0);
+          const fx = F2.x * Math.cos(state.phi);
+          const fz = F2.x * Math.sin(state.phi);
+          focusMesh2.position.set(fx, F2.y, fz);
+          focusMesh2.visible = true;
+
+          const y_c2 = y_s2 * cosA * cosA;
+          const r_c2 = y_c2 * tanA;
+          const ringPts2 = new THREE.EllipseCurve(0, 0, r_c2, r_c2, 0, Math.PI * 2).getPoints(48)
+            .map(p => new THREE.Vector3(p.x, y_c2, p.y));
+          contactRing2.geometry.setFromPoints(ringPts2);
+        }
+      } else {
+        dandelinSphere2.visible = false;
+        focusMesh2.visible = false;
+      }
+
+      if (hasD1 && hasD2) {
+        centerMesh.position.copy(focusMesh1).add(focusMesh2).multiplyScalar(0.5);
+        centerMesh.visible = true;
+      } else {
+        centerMesh.position.set(0, h0, 0);
+        centerMesh.visible = (state.conicType === 'circle' || state.conicType === 'point');
+      }
+
+      dandelinGroup.visible = state.showDandelin;
+    }
+
+    /* =========================================================================
+       9. 2D CROSS-SECTION CANVAS RENDERER
+       ========================================================================= */
+    const canvas2D = document.getElementById('crossSectionCanvas');
+    const ctx2D = canvas2D.getContext('2d');
+    let probeAngle = 0;
+
+    function render2DCrossSection() {
+      const w = canvas2D.width;
+      const h = canvas2D.height;
+      ctx2D.clearRect(0, 0, w, h);
+
+      ctx2D.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx2D.lineWidth = 1;
+      const gridSize = 20;
+      for (let x = 0; x <= w; x += gridSize) {
+        ctx2D.beginPath(); ctx2D.moveTo(x, 0); ctx2D.lineTo(x, h); ctx2D.stroke();
+      }
+      for (let y = 0; y <= h; y += gridSize) {
+        ctx2D.beginPath(); ctx2D.moveTo(0, y); ctx2D.lineTo(w, y); ctx2D.stroke();
+      }
+
+      const cx = w / 2;
+      const cy = h / 2;
+
+      ctx2D.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx2D.beginPath();
+      ctx2D.moveTo(0, cy); ctx2D.lineTo(w, cy);
+      ctx2D.moveTo(cx, 0); ctx2D.lineTo(cx, h);
+      ctx2D.stroke();
+
+      const e = state.eccentricity;
+      const scale = 38;
+
+      ctx2D.save();
+      ctx2D.translate(cx, cy);
+
+      ctx2D.strokeStyle = state.config.curveColor;
+      ctx2D.lineWidth = 2.5;
+      ctx2D.shadowColor = state.config.curveColor;
+      ctx2D.shadowBlur = 10;
+
+      let a = 1.6, b = 1.2;
+      let focusX = 0, directrixX = 0;
+      let px = 0, py = 0;
+
+      if (state.conicType === 'circle') {
+        const r = Math.max(0.2, Math.abs(state.height) * Math.tan(state.alpha)) * scale;
+        ctx2D.beginPath();
+        ctx2D.arc(0, 0, r, 0, Math.PI * 2);
+        ctx2D.stroke();
+
+        ctx2D.fillStyle = '#ff0055';
+        ctx2D.beginPath(); ctx2D.arc(0, 0, 4, 0, Math.PI * 2); ctx2D.fill();
+
+        px = r * Math.cos(probeAngle);
+        py = r * Math.sin(probeAngle);
+      } 
+      else if (state.conicType === 'ellipse') {
+        const h0 = Math.max(0.3, Math.abs(state.height));
+        const cosT = Math.cos(state.theta);
+        const sinT = Math.sin(state.theta);
+        const tanA = Math.tan(state.alpha);
+
+        a = (h0 * sinT * tanA) / (cosT*cosT - sinT*sinT * tanA*tanA);
+        a = Math.min(Math.max(0.5, Math.abs(a)), 3.0);
+        b = a * Math.sqrt(Math.max(0.01, 1 - e*e));
+
+        const rA = a * scale;
+        const rB = b * scale;
+
+        ctx2D.beginPath();
+        ctx2D.ellipse(0, 0, rA, rB, 0, 0, Math.PI * 2);
+        ctx2D.stroke();
+
+        const c = Math.sqrt(Math.max(0, rA*rA - rB*rB));
+        focusX = c;
+        directrixX = (rA * rA) / c;
+
+        ctx2D.fillStyle = '#ff0055';
+        ctx2D.beginPath(); ctx2D.arc(-c, 0, 4, 0, Math.PI * 2); ctx2D.fill();
+        ctx2D.beginPath(); ctx2D.arc(c, 0, 4, 0, Math.PI * 2); ctx2D.fill();
+
+        ctx2D.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+        ctx2D.setLineDash([4, 4]);
+        ctx2D.beginPath();
+        ctx2D.moveTo(directrixX, -h/2); ctx2D.lineTo(directrixX, h/2);
+        ctx2D.stroke();
+        ctx2D.setLineDash([]);
+
+        px = rA * Math.cos(probeAngle);
+        py = rB * Math.sin(probeAngle);
+      }
+      else if (state.conicType === 'parabola') {
+        const p = 1.2 * scale;
+        ctx2D.beginPath();
+        for (let t = -70; t <= 70; t += 2) {
+          const x = (t * t) / (4 * (p/4));
+          const y = t;
+          if (t === -70) ctx2D.moveTo(x - 30, y);
+          else ctx2D.lineTo(x - 30, y);
+        }
+        ctx2D.stroke();
+
+        focusX = (p/4) - 30;
+        directrixX = -(p/4) - 30;
+
+        ctx2D.fillStyle = '#ff0055';
+        ctx2D.beginPath(); ctx2D.arc(focusX, 0, 4, 0, Math.PI * 2); ctx2D.fill();
+
+        ctx2D.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+        ctx2D.setLineDash([4, 4]);
+        ctx2D.beginPath(); ctx2D.moveTo(directrixX, -h/2); ctx2D.lineTo(directrixX, h/2); ctx2D.stroke();
+        ctx2D.setLineDash([]);
+
+        const tProbe = Math.sin(probeAngle) * 50;
+        px = (tProbe * tProbe) / (4 * (p/4)) - 30;
+        py = tProbe;
+      }
+      else if (state.conicType === 'hyperbola') {
+        const rA = 1.1 * scale;
+        const rB = 0.9 * scale;
+
+        ctx2D.beginPath();
+        for (let t = -1.2; t <= 1.2; t += 0.05) {
+          const x = rA * Math.cosh(t);
+          const y = rB * Math.sinh(t);
+          if (t === -1.2) ctx2D.moveTo(x, y);
+          else ctx2D.lineTo(x, y);
+        }
+        ctx2D.stroke();
+
+        ctx2D.beginPath();
+        for (let t = -1.2; t <= 1.2; t += 0.05) {
+          const x = -rA * Math.cosh(t);
+          const y = rB * Math.sinh(t);
+          if (t === -1.2) ctx2D.moveTo(x, y);
+          else ctx2D.lineTo(x, y);
+        }
+        ctx2D.stroke();
+
+        ctx2D.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx2D.setLineDash([3, 3]);
+        const slope = rB / rA;
+        ctx2D.beginPath(); ctx2D.moveTo(-w/2, -w/2 * slope); ctx2D.lineTo(w/2, w/2 * slope); ctx2D.stroke();
+        ctx2D.beginPath(); ctx2D.moveTo(-w/2, w/2 * slope); ctx2D.lineTo(w/2, -w/2 * slope); ctx2D.stroke();
+        ctx2D.setLineDash([]);
+
+        const tProbe = Math.sin(probeAngle) * 1.0;
+        px = rA * Math.cosh(tProbe);
+        py = rB * Math.sinh(tProbe);
+      }
+      else {
+        ctx2D.fillStyle = '#a855f7';
+        ctx2D.beginPath(); ctx2D.arc(0, 0, 6, 0, Math.PI * 2); ctx2D.fill();
+      }
+
+      if (state.conicType !== 'degenerate' && state.conicType !== 'point') {
+        ctx2D.fillStyle = '#ffffff';
+        ctx2D.shadowBlur = 12;
+        ctx2D.shadowColor = '#fff';
+        ctx2D.beginPath(); ctx2D.arc(px, py, 4.5, 0, Math.PI * 2); ctx2D.fill();
+
+        if (state.conicType === 'ellipse' || state.conicType === 'parabola') {
+          ctx2D.strokeStyle = 'rgba(255, 0, 85, 0.7)';
+          ctx2D.lineWidth = 1.5;
+          ctx2D.beginPath(); ctx2D.moveTo(px, py); ctx2D.lineTo(focusX, 0); ctx2D.stroke();
+
+          ctx2D.strokeStyle = 'rgba(16, 185, 129, 0.7)';
+          ctx2D.beginPath(); ctx2D.moveTo(px, py); ctx2D.lineTo(directrixX, py); ctx2D.stroke();
+        }
+      }
+
+      ctx2D.restore();
+    }
+
+    /* =========================================================================
+       10. UI & MATHEMATICAL UPDATES
+       ========================================================================= */
+    const conicData = {
+      circle: {
+        pill: 'CIRCLE',
+        formula: 'x^2 + y^2 = r^2',
+        desc: 'The plane cuts horizontally (\\(\\theta = 0^\\circ\\)) parallel to the base of the cone.',
+        delta: '< 0',
+        appIcon: '🎯',
+        appTitle: 'Circular Motion & Waves',
+        appText: 'Ripples on water, gears in mechanics, and particle cyclotrons operate on exact circular geometry.'
+      },
+      ellipse: {
+        pill: 'ELLIPSE',
+        formula: '\\frac{x^2}{a^2} + \\frac{y^2}{b^2} = 1',
+        desc: 'The plane is tilted at an angle less than the slant generator (\\(0 < \\theta < \\alpha\\)), forming a closed oval.',
+        delta: '< 0',
+        appIcon: '🪐',
+        appTitle: 'Keplerian Planetary Orbits',
+        appText: 'Planets and satellites travel along elliptical orbits with the Sun or Earth at one of the two foci.'
+      },
+      parabola: {
+        pill: 'PARABOLA',
+        formula: 'y^2 = 4ax',
+        desc: 'The plane is exactly parallel to the cone slant generator (\\(\\theta = \\alpha\\)). An open, single-branch curve with \\(e = 1\\).',
+        delta: '= 0',
+        appIcon: '📡',
+        appTitle: 'Satellite Dishes & Telescopes',
+        appText: 'Parallel incoming signals reflect off a parabolic dish to concentrate precisely at the single focal point.'
+      },
+      hyperbola: {
+        pill: 'HYPERBOLA',
+        formula: '\\frac{x^2}{a^2} - \\frac{y^2}{b^2} = 1',
+        desc: 'The plane is steeper than the cone generator (\\(\\theta > \\alpha\\)), slicing both upper and lower nappes.',
+        delta: '> 0',
+        appIcon: '⚡',
+        appTitle: 'GPS Navigation & Sonic Booms',
+        appText: 'Hyperbolic multilateration calculates exact GPS positions from signal time differences. Sonic booms form hyperbolic ground tracks.'
+      },
+      point: {
+        pill: 'POINT (DEGENERATE)',
+        formula: 'x^2 + y^2 = 0',
+        desc: 'The plane passes directly through the cone apex with \\(\\theta < \\alpha\\), collapsing the section into a single point.',
+        delta: '0',
+        appIcon: '✨',
+        appTitle: 'Singularity Point',
+        appText: 'The degenerate limit where all radii shrink to zero at the dual-cone intersection node.'
+      },
+      line: {
+        pill: 'LINE (DEGENERATE)',
+        formula: 'y = mx',
+        desc: 'The plane passes through the apex and is tangent to the cone surface along a single generator line.',
+        delta: '0',
+        appIcon: '📐',
+        appTitle: 'Tangent Generator',
+        appText: 'A single boundary tangent ray touching the double cone along one generator line.'
+      },
+      intersecting_lines: {
+        pill: 'INTERSECTING LINES',
+        formula: 'y^2 - m^2 x^2 = 0',
+        desc: 'The plane passes through the apex with \\(\\theta > \\alpha\\), producing two intersecting straight lines across the vertex.',
+        delta: '> 0',
+        appIcon: '✖️',
+        appTitle: 'Asymptotic Pair',
+        appText: 'Two intersecting lines passing through the origin, representing the asymptotes of the hyperbola family.'
+      }
+    };
+
+    function updateUI() {
+      document.getElementById('val-theta').innerText = (state.theta * 180 / Math.PI).toFixed(1) + '°';
+      document.getElementById('val-height').innerText = state.height.toFixed(2);
+      document.getElementById('val-phi').innerText = (state.phi * 180 / Math.PI).toFixed(0) + '°';
+      document.getElementById('val-alpha').innerText = (state.alpha * 180 / Math.PI).toFixed(0) + '°';
+
+      const info = conicData[state.conicType] || conicData.ellipse;
+
+      const pill = document.getElementById('statusPill');
+      pill.innerText = info.pill;
+      
+      if (state.conicType === 'circle') {
+        pill.style.background = 'rgba(16, 185, 129, 0.25)';
+        pill.style.color = '#34d399';
+        pill.style.borderColor = '#10b981';
+      } else if (state.conicType === 'ellipse') {
+        pill.style.background = 'rgba(56, 189, 248, 0.25)';
+        pill.style.color = '#38bdf8';
+        pill.style.borderColor = '#38bdf8';
+      } else if (state.conicType === 'parabola') {
+        pill.style.background = 'rgba(245, 158, 11, 0.25)';
+        pill.style.color = '#fbbf24';
+        pill.style.borderColor = '#f59e0b';
+      } else if (state.conicType === 'hyperbola') {
+        pill.style.background = 'rgba(239, 68, 68, 0.25)';
+        pill.style.color = '#f87171';
+        pill.style.borderColor = '#ef4444';
+      } else {
+        pill.style.background = 'rgba(168, 85, 247, 0.25)';
+        pill.style.color = '#c084fc';
+        pill.style.borderColor = '#a855f7';
+      }
+
+      const mathElem = document.getElementById('mathFormula');
+      if (window.katex) {
+        katex.render(info.formula, mathElem, { throwOnError: false, displayMode: true });
+      } else {
+        mathElem.innerText = info.formula;
+      }
+      document.getElementById('mathExplanation').innerHTML = info.desc;
+
+      document.getElementById('metric-e').innerText = state.eccentricity.toFixed(2);
+      document.getElementById('metric-delta').innerText = info.delta;
+      document.getElementById('ratio-e').innerText = state.eccentricity.toFixed(2);
+
+      const h0 = Math.max(0.1, Math.abs(state.height));
+      const aVal = (h0 * Math.sin(state.theta) * Math.tan(state.alpha)) / Math.max(0.1, Math.abs(Math.cos(state.theta)**2 - Math.sin(state.theta)**2 * Math.tan(state.alpha)**2));
+      document.getElementById('metric-a').innerText = Math.min(aVal, 9.99).toFixed(2);
+      document.getElementById('metric-b').innerText = Math.min(aVal * Math.sqrt(Math.max(0.01, 1 - Math.min(state.eccentricity, 0.99)**2)), 9.99).toFixed(2);
+
+      document.getElementById('appIcon').innerText = info.appIcon;
+      document.getElementById('appTitle').innerText = info.appTitle;
+      document.getElementById('appText').innerText = info.appText;
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const preset = btn.getAttribute('data-preset');
+        if (preset === state.conicType || (preset === 'degenerate' && (state.conicType === 'point' || state.conicType === 'line' || state.conicType === 'intersecting_lines'))) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+    }
+
+    /* =========================================================================
+       11. EVENT LISTENERS & SMOOTH TRANSITIONS
+       ========================================================================= */
+    const sliderTheta = document.getElementById('slider-theta');
+    const sliderHeight = document.getElementById('slider-height');
+    const sliderPhi = document.getElementById('slider-phi');
+    const sliderAlpha = document.getElementById('slider-alpha');
+
+    sliderTheta.addEventListener('input', (e) => {
+      state.theta = parseFloat(e.target.value) * Math.PI / 180;
+      audio.playChime(300 + state.theta * 300, 'sine', 0.1);
+      updateAll();
+    });
+
+    sliderHeight.addEventListener('input', (e) => {
+      state.height = parseFloat(e.target.value);
+      updateAll();
+    });
+
+    sliderPhi.addEventListener('input', (e) => {
+      state.phi = parseFloat(e.target.value) * Math.PI / 180;
+      updateAll();
+    });
+
+    sliderAlpha.addEventListener('input', (e) => {
+      state.alpha = parseFloat(e.target.value) * Math.PI / 180;
+      buildDoubleCone();
+      updateAll();
+    });
+
+    function smoothTransitionTo(targetTheta, targetHeight, targetPhi, callback) {
+      const startTheta = state.theta;
+      const startHeight = state.height;
+      const startPhi = state.phi;
+      const duration = 600;
+      const startTime = performance.now();
+
+      audio.playTransition();
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 0.5 - Math.cos(progress * Math.PI) / 2;
+
+        state.theta = startTheta + (targetTheta - startTheta) * ease;
+        state.height = startHeight + (targetHeight - startHeight) * ease;
+        state.phi = startPhi + (targetPhi - startPhi) * ease;
+
+        sliderTheta.value = (state.theta * 180 / Math.PI).toFixed(1);
+        sliderHeight.value = state.height.toFixed(2);
+        sliderPhi.value = (state.phi * 180 / Math.PI).toFixed(0);
+
+        updateAll();
+
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else if (callback) {
+          callback();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // Preset Button Click Handlers
+    document.getElementById('btn-circle').addEventListener('click', () => smoothTransitionTo(0, 1.8, state.phi));
+    document.getElementById('btn-ellipse').addEventListener('click', () => smoothTransitionTo(25 * Math.PI / 180, 1.5, state.phi));
+    document.getElementById('btn-parabola').addEventListener('click', () => smoothTransitionTo(state.alpha, 1.6, state.phi));
+    document.getElementById('btn-hyperbola').addEventListener('click', () => smoothTransitionTo(65 * Math.PI / 180, 1.0, state.phi));
+    document.getElementById('btn-degenerate').addEventListener('click', () => smoothTransitionTo(55 * Math.PI / 180, 0.0, state.phi));
+
+    // Dandelin Spheres Toggle
+    const btnDandelin = document.getElementById('btn-dandelin');
+    btnDandelin.addEventListener('click', () => {
+      state.showDandelin = !state.showDandelin;
+      btnDandelin.classList.toggle('active', state.showDandelin);
+      audio.playChime(600, 'triangle', 0.4);
+      updateAll();
+    });
+
+    // Synthesizer Sound Toggle
+    const btnSound = document.getElementById('btn-sound');
+    btnSound.addEventListener('click', () => {
+      audio.enabled = !audio.enabled;
+      btnSound.classList.toggle('active', audio.enabled);
+      if (audio.enabled) audio.playChime(520, 'sine', 0.3);
+    });
+    btnSound.classList.add('active');
+
+    // Camera Views
+    document.getElementById('view-perspective').addEventListener('click', (e) => {
+      setActiveViewBtn(e.target);
+      animateCameraTo(7.5, 5.5, 9.5, 0, 0, 0);
+    });
+    document.getElementById('view-top').addEventListener('click', (e) => {
+      setActiveViewBtn(e.target);
+      animateCameraTo(0, 14, 0.01, 0, 0, 0);
+    });
+    document.getElementById('view-side').addEventListener('click', (e) => {
+      setActiveViewBtn(e.target);
+      animateCameraTo(14, 0, 0, 0, 0, 0);
+    });
+    document.getElementById('view-plane').addEventListener('click', (e) => {
+      setActiveViewBtn(e.target);
+      const nx = -Math.sin(state.theta) * Math.cos(state.phi) * 12;
+      const ny = state.height + Math.cos(state.theta) * 12;
+      const nz = -Math.sin(state.theta) * Math.sin(state.phi) * 12;
+      animateCameraTo(nx, ny, nz, 0, state.height, 0);
+    });
+
+    function setActiveViewBtn(btn) {
+      document.querySelectorAll('.camera-modes .mode-pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function animateCameraTo(tx, ty, tz, lx, ly, lz) {
+      const sx = camera.position.x, sy = camera.position.y, sz = camera.position.z;
+      const slx = controls.target.x, sly = controls.target.y, slz = controls.target.z;
+      const duration = 700;
+      const startTime = performance.now();
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 0.5 - Math.cos(progress * Math.PI) / 2;
+
+        camera.position.set(
+          sx + (tx - sx) * ease,
+          sy + (ty - sy) * ease,
+          sz + (tz - sz) * ease
+        );
+        controls.target.set(
+          slx + (lx - slx) * ease,
+          sly + (ly - sly) * ease,
+          slz + (lz - slz) * ease
+        );
+        controls.update();
+
+        if (progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    // Auto-Rotate & Reset
+    const btnAutoRotate = document.getElementById('btn-auto-rotate');
+    btnAutoRotate.addEventListener('click', () => {
+      state.autoRotate = !state.autoRotate;
+      controls.autoRotate = state.autoRotate;
+      controls.autoRotateSpeed = 2.0;
+      btnAutoRotate.classList.toggle('active', state.autoRotate);
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      animateCameraTo(7.5, 5.5, 9.5, 0, 0, 0);
+    });
+
+    /* =========================================================================
+       12. SETTINGS & CUSTOMIZATION CONTROLS
+       ========================================================================= */
+    const settingsModal = document.getElementById('settingsModal');
+    const btnSettings = document.getElementById('btn-settings');
+    const btnCloseSettings = document.getElementById('btn-close-settings');
+
+    btnSettings.addEventListener('click', () => {
+      const isActive = settingsModal.classList.toggle('active');
+      btnSettings.classList.toggle('active', isActive);
+      if (isActive) syncSettingsInputs();
+    });
+
+    btnCloseSettings.addEventListener('click', () => {
+      settingsModal.classList.remove('active');
+      btnSettings.classList.remove('active');
+    });
+
+    function applyConfigChanges() {
+      // Update cone material
+      glassConeMaterial.color.set(state.config.coneColor);
+      glassConeMaterial.opacity = state.config.coneOpacity;
+      glassConeMaterial.transmission = state.config.coneTransmission;
+      glassConeMaterial.roughness = state.config.coneRoughness;
+      glassConeMaterial.needsUpdate = true;
+
+      // Update cutting plane shader
+      cuttingPlaneShaderMat.uniforms.uColor1.value.set(state.config.planeColor1);
+      cuttingPlaneShaderMat.uniforms.uColor2.value.set(state.config.planeColor2);
+      cuttingPlaneShaderMat.uniforms.uOpacity.value = state.config.planeOpacity;
+      cuttingPlaneShaderMat.uniforms.uBorderGlow.value.set(state.config.curveColor);
+
+      borderMat.color.set(state.config.curveColor);
+      intersectionCurveMat.color.set(state.config.curveColor);
+
+      buildDoubleCone();
+      updateAll();
+
+      try {
+        localStorage.setItem('conic_visual_config', JSON.stringify(state.config));
+      } catch (e) {}
+    }
+
+    function syncSettingsInputs() {
+      document.getElementById('cfg-cone-color').value = state.config.coneColor;
+      document.getElementById('cfg-cone-opacity').value = state.config.coneOpacity;
+      document.getElementById('cfg-cone-opacity-val').innerText = state.config.coneOpacity.toFixed(2);
+      document.getElementById('cfg-cone-trans').value = state.config.coneTransmission;
+      document.getElementById('cfg-cone-trans-val').innerText = state.config.coneTransmission.toFixed(2);
+      document.getElementById('cfg-cone-rough').value = state.config.coneRoughness;
+      document.getElementById('cfg-cone-rough-val').innerText = state.config.coneRoughness.toFixed(2);
+
+      document.getElementById('cfg-plane-col1').value = state.config.planeColor1;
+      document.getElementById('cfg-plane-col2').value = state.config.planeColor2;
+      document.getElementById('cfg-plane-opacity').value = state.config.planeOpacity;
+      document.getElementById('cfg-plane-opacity-val').innerText = state.config.planeOpacity.toFixed(2);
+      document.getElementById('cfg-curve-color').value = state.config.curveColor;
+    }
+
+    // Cone Settings Listeners
+    document.getElementById('cfg-cone-color').addEventListener('input', (e) => {
+      state.config.coneColor = e.target.value;
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-cone-opacity').addEventListener('input', (e) => {
+      state.config.coneOpacity = parseFloat(e.target.value);
+      document.getElementById('cfg-cone-opacity-val').innerText = state.config.coneOpacity.toFixed(2);
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-cone-trans').addEventListener('input', (e) => {
+      state.config.coneTransmission = parseFloat(e.target.value);
+      document.getElementById('cfg-cone-trans-val').innerText = state.config.coneTransmission.toFixed(2);
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-cone-rough').addEventListener('input', (e) => {
+      state.config.coneRoughness = parseFloat(e.target.value);
+      document.getElementById('cfg-cone-rough-val').innerText = state.config.coneRoughness.toFixed(2);
+      applyConfigChanges();
+    });
+
+    // Swatches click
+    document.querySelectorAll('#coneSwatches .color-swatch').forEach(swatch => {
+      swatch.addEventListener('click', (e) => {
+        const col = e.target.getAttribute('data-color');
+        state.config.coneColor = col;
+        document.getElementById('cfg-cone-color').value = col;
+        applyConfigChanges();
+      });
+    });
+
+    // Plane Settings Listeners
+    document.getElementById('cfg-plane-col1').addEventListener('input', (e) => {
+      state.config.planeColor1 = e.target.value;
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-plane-col2').addEventListener('input', (e) => {
+      state.config.planeColor2 = e.target.value;
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-plane-opacity').addEventListener('input', (e) => {
+      state.config.planeOpacity = parseFloat(e.target.value);
+      document.getElementById('cfg-plane-opacity-val').innerText = state.config.planeOpacity.toFixed(2);
+      applyConfigChanges();
+    });
+    document.getElementById('cfg-curve-color').addEventListener('input', (e) => {
+      state.config.curveColor = e.target.value;
+      applyConfigChanges();
+    });
+
+    // Theme Presets Handlers
+    const themes = {
+      ice: {
+        coneColor: '#60a5fa', coneOpacity: 0.38, coneTransmission: 0.85, coneRoughness: 0.12,
+        planeColor1: '#10b981', planeColor2: '#ef4444', planeOpacity: 0.48, curveColor: '#00f2fe'
+      },
+      cyber: {
+        coneColor: '#ec4899', coneOpacity: 0.45, coneTransmission: 0.75, coneRoughness: 0.08,
+        planeColor1: '#00f2fe', planeColor2: '#a855f7', planeOpacity: 0.55, curveColor: '#fbbf24'
+      },
+      emerald: {
+        coneColor: '#059669', coneOpacity: 0.40, coneTransmission: 0.82, coneRoughness: 0.10,
+        planeColor1: '#34d399', planeColor2: '#0284c7', planeOpacity: 0.50, curveColor: '#a7f3d0'
+      },
+      amethyst: {
+        coneColor: '#8b5cf6', coneOpacity: 0.42, coneTransmission: 0.80, coneRoughness: 0.14,
+        planeColor1: '#c084fc', planeColor2: '#f59e0b', planeOpacity: 0.52, curveColor: '#f43f5e'
+      },
+      solar: {
+        coneColor: '#d97706', coneOpacity: 0.44, coneTransmission: 0.78, coneRoughness: 0.15,
+        planeColor1: '#ef4444', planeColor2: '#fbbf24', planeOpacity: 0.54, curveColor: '#ffffff'
+      },
+      crystal: {
+        coneColor: '#ffffff', coneOpacity: 0.22, coneTransmission: 0.96, coneRoughness: 0.02,
+        planeColor1: '#38bdf8', planeColor2: '#818cf8', planeOpacity: 0.35, curveColor: '#38bdf8'
+      }
+    };
+
+    document.querySelectorAll('.theme-preset-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const themeKey = e.target.getAttribute('data-theme');
+        if (themes[themeKey]) {
+          Object.assign(state.config, themes[themeKey]);
+          syncSettingsInputs();
+          applyConfigChanges();
+          audio.playChime(700, 'triangle', 0.4);
+        }
+      });
+    });
+
+    document.getElementById('btn-reset-settings').addEventListener('click', () => {
+      Object.assign(state.config, themes.ice);
+      syncSettingsInputs();
+      applyConfigChanges();
+      audio.playChime(400, 'sine', 0.3);
+    });
+
+    /* =========================================================================
+       13. GUIDED EDUCATIONAL TOUR MODE
+       ========================================================================= */
+    const tourSteps = [
+      {
+        title: "1. The Double Cone Geometry",
+        text: "Notice the two identical cones meeting apex-to-apex. Slicing this double cone at varying angles generates all four classical conics!",
+        theta: 0, height: 1.8, phi: 0, dandelin: false
+      },
+      {
+        title: "2. The Circle (\\(\\theta = 0^\\circ, e = 0\\))",
+        text: "When the cutting plane is completely horizontal (parallel to the base), the cross-section is a perfect circle. All points are equidistant from the center.",
+        theta: 0, height: 1.8, phi: 0, dandelin: false
+      },
+      {
+        title: "3. The Ellipse (\\(0 < \\theta < \\alpha, 0 < e < 1\\))",
+        text: "Tilting the plane slightly creates an ellipse. The Dandelin Spheres demonstrate that the sum of distances from any point on the ellipse to both foci is constant: \\(d_1 + d_2 = 2a\\).",
+        theta: 25 * Math.PI / 180, height: 1.5, phi: 0, dandelin: true
+      },
+      {
+        title: "4. The Parabola (\\(\\theta = \\alpha, e = 1\\))",
+        text: "When the plane tilt angle matches the cone slant angle (\\(\\theta = \\alpha\\)), the cut is parallel to a generator line. The curve never closes, producing an open parabolic arc.",
+        theta: 45 * Math.PI / 180, height: 1.6, phi: 0, dandelin: false
+      },
+      {
+        title: "5. The Hyperbola (\\(\\theta > \\alpha, e > 1\\))",
+        text: "When the plane is steeper than the cone generator, it cuts both the top and bottom nappes, creating two symmetric, unbounded hyperbolic branches.",
+        theta: 68 * Math.PI / 180, height: 1.0, phi: 0, dandelin: false
+      }
+    ];
+
+    const tourBanner = document.getElementById('tourBanner');
+    const btnTour = document.getElementById('btn-tour');
+    const btnCloseTour = document.getElementById('btn-close-tour');
+    const btnPrevTour = document.getElementById('btn-prev-tour');
+    const btnNextTour = document.getElementById('btn-next-tour');
+
+    btnTour.addEventListener('click', () => {
+      state.isTourActive = !state.isTourActive;
+      tourBanner.classList.toggle('active', state.isTourActive);
+      btnTour.classList.toggle('active', state.isTourActive);
+      if (state.isTourActive) {
+        state.tourStep = 0;
+        showTourStep(0);
+      }
+    });
+
+    btnCloseTour.addEventListener('click', () => {
+      state.isTourActive = false;
+      tourBanner.classList.remove('active');
+      btnTour.classList.remove('active');
+    });
+
+    function showTourStep(idx) {
+      const step = tourSteps[idx];
+      document.getElementById('tourStepBadge').innerText = `Step ${idx + 1} of ${tourSteps.length}`;
+      document.getElementById('tourTitle').innerText = step.title;
+      document.getElementById('tourText').innerHTML = step.text;
+
+      state.showDandelin = step.dandelin;
+      btnDandelin.classList.toggle('active', state.showDandelin);
+
+      smoothTransitionTo(step.theta, step.height, step.phi);
+    }
+
+    btnNextTour.addEventListener('click', () => {
+      if (state.tourStep < tourSteps.length - 1) {
+        state.tourStep++;
+        showTourStep(state.tourStep);
+      } else {
+        state.isTourActive = false;
+        tourBanner.classList.remove('active');
+        btnTour.classList.remove('active');
+        if (window.confetti) confetti();
+      }
+    });
+
+    btnPrevTour.addEventListener('click', () => {
+      if (state.tourStep > 0) {
+        state.tourStep--;
+        showTourStep(state.tourStep);
+      }
+    });
+
+    /* =========================================================================
+       14. INTERACTIVE CHALLENGE / QUIZ MODE
+       ========================================================================= */
+    const challenges = [
+      {
+        title: "Mission 1: The Parabolic Reflector",
+        goal: "Adjust the Tilt Angle (\\(\\theta\\)) to match the cone slant (\\(\\alpha = 45^\\circ\\)) to form a <strong>Parabola</strong> (\\(e = 1.0\\)).",
+        hint: "Move Tilt Angle slider until \\(\\theta \\approx 45^\\circ\\).",
+        check: () => state.conicType === 'parabola'
+      },
+      {
+        title: "Mission 2: Kepler's Low-Eccentricity Orbit",
+        goal: "Set the plane to create an <strong>Ellipse</strong> with eccentricity \\(0.30 \\le e \\le 0.50\\).",
+        hint: "Tilt the plane around \\(20^\\circ - 26^\\circ\\) with height > 0.",
+        check: () => state.conicType === 'ellipse' && state.eccentricity >= 0.30 && state.eccentricity <= 0.50
+      },
+      {
+        title: "Mission 3: Dual-Branch Hyperbola",
+        goal: "Make a <strong>Hyperbola</strong> that slices both cones with tilt angle \\(\\theta > 60^\\circ\\).",
+        hint: "Increase Tilt Angle slider to \\(65^\\circ\\) or higher.",
+        check: () => state.conicType === 'hyperbola' && state.theta > 60 * Math.PI / 180
+      },
+      {
+        title: "Mission 4: Apex Singularity",
+        goal: "Move the cutting plane height to <strong>zero (\\(z_0 = 0\\))</strong> to produce a degenerate section at the apex!",
+        hint: "Set Plane Height slider to 0.00.",
+        check: () => Math.abs(state.height) < 0.08
+      }
+    ];
+
+    const challengeModal = document.getElementById('challengeModal');
+    const btnChallenge = document.getElementById('btn-challenge');
+    const btnCloseChallenge = document.getElementById('btn-close-challenge');
+    const btnCheckChallenge = document.getElementById('btn-check-challenge');
+
+    btnChallenge.addEventListener('click', () => {
+      const isActive = challengeModal.classList.toggle('active');
+      btnChallenge.classList.toggle('active', isActive);
+      if (isActive) loadChallenge(state.challengeIndex);
+    });
+
+    btnCloseChallenge.addEventListener('click', () => {
+      challengeModal.classList.remove('active');
+      btnChallenge.classList.remove('active');
+    });
+
+    function loadChallenge(idx) {
+      const c = challenges[idx];
+      document.getElementById('challengeScoreBadge').innerText = `Mission ${idx + 1} of ${challenges.length} (Score: ${state.challengeScore})`;
+      document.getElementById('challengeQuestionTitle').innerText = c.title;
+      document.getElementById('challengeGoalText').innerHTML = c.goal;
+      document.getElementById('challengeHint').innerHTML = c.hint;
+      document.getElementById('challengeProgressFill').style.width = `${(idx / challenges.length) * 100}%`;
+    }
+
+    btnCheckChallenge.addEventListener('click', () => {
+      const c = challenges[state.challengeIndex];
+      if (c.check()) {
+        state.challengeScore++;
+        audio.playSuccess();
+        if (window.confetti) {
+          confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+        }
+        state.challengeIndex++;
+        if (state.challengeIndex < challenges.length) {
+          setTimeout(() => loadChallenge(state.challengeIndex), 600);
+        } else {
+          document.getElementById('challengeGoalText').innerHTML = "🎉 <strong>Congratulations! You have mastered 3D Conic Sections!</strong>";
+          document.getElementById('challengeProgressFill').style.width = "100%";
+        }
+      } else {
+        audio.playChime(250, 'sawtooth', 0.3);
+        alert("Not quite right yet! Check the angle and height settings based on the hint.");
+      }
+    });
+
+    /* =========================================================================
+       15. ANIMATION LOOP & RENDER PIPELINE
+       ========================================================================= */
+    function updateAll() {
+      updateCuttingPlaneTransform();
+      computeConicIntersection();
+      updateUI();
+    }
+
+    let clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const elapsedTime = clock.getElapsedTime();
+      cuttingPlaneShaderMat.uniforms.uTime.value = elapsedTime;
+
+      probeAngle = (elapsedTime * 1.2) % (Math.PI * 2);
+      render2DCrossSection();
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize
+    syncSettingsInputs();
+    applyConfigChanges();
+    updateAll();
+    animate();
+  </script>
+</body>
+</html>
